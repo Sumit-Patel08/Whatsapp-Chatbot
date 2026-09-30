@@ -24,7 +24,7 @@ LANGUAGE_BUTTONS = [
 ]
 
 # Words that re-open the language menu at any time.
-LANGUAGE_COMMANDS = {"ભાષા", "भाषा", "bhasha", "bhaasha", "bhasa", "language", "lang"}
+LANGUAGE_COMMANDS = {"ભાષા", "भाषा", "bhasha", "bhaasha", "bhasa", "language", "lang", "menu", "મેનૂ", "मेनू"}
 
 
 def detect_script(text: str) -> str | None:

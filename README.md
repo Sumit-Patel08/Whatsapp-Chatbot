@@ -2,18 +2,27 @@
 
 A WhatsApp chatbot that understands **text, voice notes and crop photos** in **Gujarati, Hindi and English**, and replies in the farmer's own language (voice questions get voice answers).
 
-This README covers:
+This guide takes you from zero to a working bot on your own laptop, and then online. Follow the steps **in order**. Every step ends with a **✅ Check** so you know it worked before moving on.
+
+> Already set up? See **[COMMANDS.md](COMMANDS.md)** for the daily start/stop commands and every check in one place.
+
+## Contents
 
 1. [How it works](#1-how-it-works)
-2. [Prerequisites: accounts, numbers and API keys (and where to get each one)](#2-prerequisites)
-3. [The `.env` file: what to put in it](#3-the-env-file)
-4. [Build the backend with Claude Code](#4-build-the-backend-with-claude-code)
-5. [Run on your laptop and connect WhatsApp](#5-run-locally-and-connect-whatsapp)
-6. [Deploy online](#6-deploy-online)
-7. [Go-live checklist](#7-go-live-checklist)
-8. [Costs](#8-costs-approximate)
-9. [Troubleshooting](#9-troubleshooting)
-10. [Project structure](#10-project-structure)
+2. [Before you start](#2-before-you-start)
+3. [Install the tools](#3-install-the-tools)
+4. [Get the code](#4-get-the-code)
+5. [Get your keys (Meta, Gemini, Redis)](#5-get-your-keys)
+6. [Create the `.env` file](#6-create-the-env-file)
+7. [Run the bot on your laptop](#7-run-the-bot-on-your-laptop)
+8. [Connect WhatsApp to your laptop](#8-connect-whatsapp-to-your-laptop)
+9. [Test it from your phone](#9-test-it-from-your-phone)
+10. [Check your setup (when something doesn't work)](#10-check-your-setup)
+11. [Troubleshooting](#11-troubleshooting)
+12. [Deploy online](#12-deploy-online)
+13. [Go-live checklist](#13-go-live-checklist)
+14. [Costs](#14-costs-approximate)
+15. [Project structure](#15-project-structure)
 
 ---
 
@@ -23,10 +32,10 @@ This README covers:
 Farmer's WhatsApp
       │  (text / voice note / photo)
       ▼
-Meta WhatsApp Cloud API ──POST──► YOUR BACKEND  /webhook   (FastAPI, always online)
+Meta WhatsApp Cloud API ──POST──► YOUR BACKEND  /webhook   (FastAPI)
                                      │
                                      ├─ download voice/photo from Meta
-                                     ├─ voice → text ............ Google Gemini (audio understanding)
+                                     ├─ voice → text ............ Google Gemini
                                      ├─ think + answer .......... Google Gemini
                                      ├─ text → voice ............ Google Gemini TTS + ffmpeg
                                      ├─ memory, limits, logs .... Redis
@@ -37,345 +46,508 @@ Meta WhatsApp Cloud API ◄──POST── send reply (text or voice note)
 Farmer's WhatsApp
 ```
 
-- **Meta** forwards every farmer message to your **webhook URL**.
-- Your **backend** does all the work and sends the reply back through Meta's **send API**.
-- No n8n or other workflow tool is needed: the backend code connects everything.
+- **Meta** forwards every message sent to the bot number to your **webhook URL**.
+- Your **backend** (this code) does all the work and sends the reply back through Meta.
+- While testing, the backend runs on your laptop and **ngrok** gives it a public HTTPS link that Meta can reach.
+- No n8n or other workflow tool is needed.
 
 ---
 
-## 2. Prerequisites
+## 2. Before you start
 
-### 2.1 Things to install on your computer
+### What you will need
 
-| Tool | Why | How to get it |
+| Thing | Cost | Time |
 |---|---|---|
-| Python 3.11+ | runs the backend | python.org/downloads |
-| ffmpeg | converts voice notes | Windows: `winget install ffmpeg` · Mac: `brew install ffmpeg` · Linux: `sudo apt install ffmpeg` |
-| Git + GitHub account | store the code, deploy | git-scm.com, github.com |
-| Claude Code | builds the backend for you | docs.claude.com → Claude Code (needs a Claude Pro/Max plan or an Anthropic API account) |
-| ngrok | gives your laptop a public HTTPS link for testing | ngrok.com → sign up → install → `ngrok config add-authtoken <token>` |
-| Docker Desktop (optional) | test the production image locally | docker.com |
+| A laptop (Windows, Mac or Linux) | – | – |
+| A Facebook account (for Meta developer tools) | free | 5 min |
+| A Google account (for the Gemini API key) | free to start | 5 min |
+| An ngrok account | free | 5 min |
+| Your phone with WhatsApp (to test) | – | – |
 
-### 2.2 Meta (WhatsApp) setup
+Total setup time: about **1–2 hours** the first time.
 
-You need 5 values from Meta: **Access token, Phone number ID, WhatsApp Business Account ID, App secret**, and a **Verify token** you invent yourself.
+### Setting up your own bot, or joining a friend's?
 
-**Step A: Meta Business account (business portfolio)**
-1. Go to **business.facebook.com** and log in with a Facebook account (use an organisation admin's account, not a random personal one).
-2. Create a business portfolio with your organisation's legal name, address and website.
-3. Go to **Business Settings → Security Centre → Start verification**. Upload documents such as the GST certificate, registration certificate / trust deed / NGO certificate, or a utility bill in the organisation's name.
-   - Verification can take from 1 day to 2 weeks. **Start this first.** You can build and test while waiting.
+- **Your own bot (recommended for learning):** do every step below with your own accounts and keys.
+- **Joining a friend's existing Meta app:** the owner must:
+  1. Add you in **developers.facebook.com → their app → App roles → Roles → Add People** (as Developer).
+  2. Add your phone number to the **"To"** list in **WhatsApp → API Setup**.
+  3. Send you the `.env` values **privately** (never in a group chat or on GitHub).
 
-**Step B: Developer app**
-1. Go to **developers.facebook.com → My Apps → Create App**.
-2. Choose use case **"Other" → app type "Business"** (or the WhatsApp use case if shown), give it a name, and link your business portfolio.
-3. In the app dashboard, click **Add product → WhatsApp → Set up**.
-
-**Step C: Test with Meta's free test number (right away)**
-1. Open **WhatsApp → API Setup**. Meta gives you a **test phone number** and a **temporary access token** (valid 24 hours).
-2. In "To", add up to 5 of your own phone numbers and verify them with the OTP.
-3. Note the **Phone number ID** and **WhatsApp Business Account ID** shown on this page.
-
-**Step D: Your real business phone number**
-- Requirements:
-  - A new SIM or a landline that can receive an SMS or voice call for the OTP.
-  - It must **not** be registered on the normal WhatsApp or WhatsApp Business app. If it is, delete that WhatsApp account first.
-  - Keep the SIM active and safe; you may need it again for verification.
-- In **WhatsApp → API Setup → Add phone number**:
-  - Enter the **display name** (e.g. "Krishi Sakhi"). It should relate to your organisation's name or brand, or it can be rejected.
-  - Choose a category (e.g. Non-profit / Education), verify the OTP, and set a **6-digit two-step PIN** (save it).
-- Copy the new number's **Phone number ID**. This is different from the test number's ID.
-- In **WhatsApp Manager → Payment settings**, add a payment method (card or credit line), because replies are charged.
-
-**Step E: Permanent access token (the 24-hour token is only for testing)**
-1. Go to **business.facebook.com → Business Settings → Users → System users → Add**. Name it `krishi-bot` and set the role to **Admin**.
-2. Click **Assign assets**:
-   - Apps → your app → Full control.
-   - WhatsApp accounts → your account → Full control.
-3. Click **Generate token**, then:
-   - Select your app and set expiry to **Never**.
-   - Tick the permissions `whatsapp_business_messaging` and `whatsapp_business_management`.
-4. Copy the token immediately; it is shown only once. This is `WA_ACCESS_TOKEN`.
-
-**Step F: App secret and verify token**
-- **App secret**: go to developers.facebook.com → your app → **App settings → Basic → App secret → Show**. This is `WA_APP_SECRET`.
-- **Verify token**: invent any long random string (e.g. `ks-verify-8f3a91c2d7`). This is `WA_VERIFY_TOKEN`. You will type the same value into Meta later.
-- **Graph API version**: use the latest version shown in your app dashboard (e.g. `v23.0`). This is `GRAPH_API_VERSION`.
-
-**Step G: Privacy policy and going Live**
-- In **App settings → Basic**, add a **Privacy Policy URL** (a simple page on your website explaining what farmer data you store and why).
-- Switch the app mode from **Development** to **Live** once business verification is approved.
-
-### 2.3 Google Gemini API key (the AI brain)
-
-1. Go to **aistudio.google.com** and sign in with a Google account (ideally an organisation account).
-2. Click **Get API key → Create API key**, and choose or create a Google Cloud project.
-3. Copy the key. This is `GEMINI_API_KEY`.
-4. **Set up billing (recommended before real farmers use it):**
-   - In AI Studio, click **Set up billing** next to the key, or add a billing account to that project in console.cloud.google.com.
-   - The free tier has low rate limits, and Google's terms treat free-tier and paid-tier data differently. Read the current Gemini API terms and use the paid tier for real farmer conversations.
-5. **Choose the model:**
-   - Check **ai.google.dev/gemini-api/docs/models** and use the current stable Flash model (at the time of writing, `gemini-3.8-flash`). This is `GEMINI_MODEL`.
-   - For lower cost, use a Flash-Lite model.
-   - Avoid Gemini 2.x models; they are being shut down.
-6. Set a budget alert in **console.cloud.google.com → Billing → Budgets & alerts**.
-
-### 2.4 Voice (Google Gemini, same key)
-
-Voice uses the **same `GEMINI_API_KEY`** as the answers. There is no separate voice account.
-1. **Voice → text**: a Gemini model listens to the voice note. This is `GEMINI_STT_MODEL` (the Flash model by default).
-2. **Text → voice**: a Gemini text-to-speech model. Check **ai.google.dev/gemini-api/docs/models** for the current TTS model (at the time of writing, `gemini-3.1-flash-tts-preview`). This is `GEMINI_TTS_MODEL`.
-3. In **aistudio.google.com → Generate speech**, try a Gujarati and a Hindi sentence and pick a **female voice** you like (e.g. `Sulafat`, `Kore`, `Aoede`, `Leda`). This is `GEMINI_TTS_VOICE`.
-4. Check that the voice sounds natural in Gujarati. If a voice reply fails, the bot automatically sends the answer as text instead.
-
-### 2.5 Redis (memory, daily limits, logs)
-
-Choose one:
-- **Upstash (easiest, has a free tier):**
-  1. Go to upstash.com → Create database → Redis.
-  2. Pick the region closest to India (e.g. Mumbai if listed).
-  3. Copy the URL that starts with `rediss://`.
-- **Railway:** in your Railway project, click **+ New → Database → Redis** and copy `REDIS_URL` from its Variables tab.
-- **Local testing:** run `docker run -p 6379:6379 redis`, then use `redis://localhost:6379/0`.
-
-This value is `REDIS_URL`.
-
-### 2.6 Hosting account
-
-- **Railway** (easiest): railway.app, sign in with GitHub, add a payment method (Hobby plan).
-- **or Google Cloud Run** (keeps data in India, Mumbai region `asia-south1`): console.cloud.google.com, the same project as Gemini, with billing on. Install the `gcloud` CLI.
-
-### 2.7 Optional (later)
-
-| Service | Use | Where |
-|---|---|---|
-| Supabase (Postgres) | farmer profiles, knowledge base | supabase.com → New project → Settings → Database → connection string |
-| Sentry | error alerts | sentry.io → New project (Python/FastAPI) → copy DSN |
+> ⚠️ **One Meta app = one webhook URL.** If two friends share one Meta app, messages only go to the laptop whose ngrok URL is saved in Meta at that moment. If you both want to test at the same time, each of you needs your own Meta app.
 
 ---
 
-## 3. The `.env` file
+## 3. Install the tools
 
-Create a file named `.env` in the project folder. **Never** upload it to GitHub (it is listed in `.gitignore`).
+| Tool | Why | Windows | Mac | Linux |
+|---|---|---|---|---|
+| **Python 3.11+** | runs the bot | python.org/downloads (tick **"Add python.exe to PATH"**) | `brew install python` | `sudo apt install python3 python3-venv` |
+| **Git** | download the code | git-scm.com | `brew install git` | `sudo apt install git` |
+| **ffmpeg** | voice notes | `winget install ffmpeg` | `brew install ffmpeg` | `sudo apt install ffmpeg` |
+| **Docker Desktop** | runs Redis locally | docker.com/products/docker-desktop | same | `sudo apt install docker.io` |
+| **ngrok** | public link for your laptop | ngrok.com/download | `brew install ngrok` | ngrok.com/download |
+
+After installing ngrok, sign in at **dashboard.ngrok.com**, copy your authtoken, and run:
+
+```bash
+ngrok config add-authtoken YOUR_NGROK_AUTHTOKEN
+```
+
+**Close and reopen your terminal** after installing everything, so the new commands are found.
+
+✅ **Check:** each of these prints a version number:
+
+```bash
+python --version
+```
+```bash
+git --version
+```
+```bash
+ffmpeg -version
+```
+```bash
+docker --version
+```
+```bash
+ngrok version
+```
+
+> Without ffmpeg, text and photos still work, but **voice notes fail**.
+
+---
+
+## 4. Get the code
+
+```bash
+git clone https://github.com/Sumit-Patel08/Whatsapp-Chatbot.git
+```
+```bash
+cd Whatsapp-Chatbot
+```
+
+Create a virtual environment and install the packages:
+
+**Windows (PowerShell)**
+```powershell
+python -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+```
+> If PowerShell says *"running scripts is disabled"*, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, then try again.
+
+**Mac / Linux**
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+```
+
+You'll see `(.venv)` at the start of your terminal line. **Activate it again every time you open a new terminal** for this project.
+
+✅ **Check:** the tests pass. They use fake Meta, Gemini and Redis, so no keys are needed yet.
+
+```bash
+pytest -q
+```
+
+---
+
+## 5. Get your keys
+
+You need these values. Write each one down as you get it:
+
+| Value | From |
+|---|---|
+| `WA_ACCESS_TOKEN` | Meta (5.1) |
+| `WA_PHONE_NUMBER_ID` | Meta (5.1) |
+| `WA_BUSINESS_ACCOUNT_ID` | Meta (5.1) |
+| `WA_APP_SECRET` | Meta (5.1) |
+| `WA_VERIFY_TOKEN` | you invent it (5.1) |
+| `GEMINI_API_KEY` | Google (5.2) |
+| `REDIS_URL` | Docker or Upstash (5.3) |
+
+### 5.1 Meta (WhatsApp)
+
+**Step A: Create a developer app**
+1. Go to **developers.facebook.com** and log in. If asked, register as a developer (verify phone/email).
+2. **My Apps → Create App**.
+3. Choose the **"Connect with customers through WhatsApp"** use case (or **Other → Business** if you don't see it), give it a name, and create or select a business portfolio.
+4. If WhatsApp isn't added yet: **Add product → WhatsApp → Set up**.
+
+**Step B: Use Meta's free test number**
+1. Open **WhatsApp → API Setup**.
+2. Meta gives you a **test phone number** (like `+1 555 …`).
+3. Under **"To"**, add **your own WhatsApp number** and enter the code sent to it. You can add up to 5 numbers. **Only these numbers can talk to the test bot.**
+4. Copy from this page:
+   - **Phone number ID**: this is `WA_PHONE_NUMBER_ID`. It's a long ID, **not** the phone number itself.
+   - **WhatsApp Business Account ID**: this is `WA_BUSINESS_ACCOUNT_ID`.
+5. Click **Send message** on that page. You should get a "Hello World" template message on your phone.
+6. **Reply "hi" to that message from your phone.** This opens the 24-hour chat window, and the bot can only reply inside it.
+
+**Step C: Access token**
+- **Quick test (expires in 24 hours):** on **API Setup**, click **Generate access token** and copy the whole thing.
+- **Permanent token (do this before friends or farmers use it):**
+  1. Go to **business.facebook.com → Settings → Users → System users → Add**. Name it `krishi-bot` and set the role to **Admin**.
+  2. **Assign assets**: your app → Full control; your WhatsApp account → Full control.
+  3. **Generate token**: select your app, set expiry to **Never**, and tick `whatsapp_business_messaging` and `whatsapp_business_management`.
+  4. Copy it right away. It's shown only once.
+
+This is `WA_ACCESS_TOKEN`. **A real token starts with `EAA` and is very long (200+ characters).** If yours doesn't, it was copied wrong.
+
+**Step D: App secret**
+- **App settings → Basic → App secret → Show**. This is `WA_APP_SECRET`.
+
+**Step E: Verify token**
+- Invent any random string, e.g. `ks-verify-8f3a91c2d7`. This is `WA_VERIFY_TOKEN`. You'll type the same value into Meta in step 8.
+
+**Later, for real farmers:** see [Go-live checklist](#13-go-live-checklist). It covers business verification, a real phone number, a payment method, a privacy policy, and switching the app to Live.
+
+### 5.2 Google Gemini (the AI brain and voice)
+
+1. Go to **aistudio.google.com** and sign in.
+2. **Get API key → Create API key** (choose or create a Google Cloud project).
+3. Copy it. This is `GEMINI_API_KEY`. The same key is used for answers **and** voice.
+4. Check model names at **ai.google.dev/gemini-api/docs/models** and update `GEMINI_MODEL`, `GEMINI_STT_MODEL` and `GEMINI_TTS_MODEL` in `.env` if the defaults have been retired.
+5. Optional: in **AI Studio → Generate speech**, try Gujarati/Hindi sentences and pick a female voice (`Sulafat`, `Kore`, `Aoede`, `Leda`, …). This is `GEMINI_TTS_VOICE`.
+
+> The free tier is fine for testing. Before real farmers use the bot, **enable billing** (higher limits, different data terms) and set a **budget alert** in console.cloud.google.com → Billing.
+
+### 5.3 Redis (chat memory, daily limits, logs)
+
+**For your laptop, use Docker (recommended).** Open **Docker Desktop** and wait until it says *running*, then run this once:
+
+```bash
+docker run -d --name krishi-redis -p 6379:6379 --restart unless-stopped redis:7-alpine
+```
+
+Your value: `REDIS_URL=redis://localhost:6379/0`
+
+After a reboot, just open Docker Desktop. The container starts by itself. If it doesn't, run `docker start krishi-redis`.
+
+✅ **Check:**
+```bash
+docker exec krishi-redis redis-cli ping
+```
+It should print `PONG`.
+
+**For deployment (online), use Upstash:** go to upstash.com → Create database → Redis, choose the Mumbai region, and copy the `rediss://…` URL.
+
+> ⚠️ Many college, office and some home Wi-Fi networks **block port 6379**, so Upstash times out from your laptop. That's why local Docker Redis is recommended for testing. Upstash works fine from Railway or Cloud Run.
+
+---
+
+## 6. Create the `.env` file
+
+Copy the template:
+
+**Windows**
+```powershell
+copy .env.example .env
+```
+**Mac / Linux**
+```bash
+cp .env.example .env
+```
+
+Open `.env` in any editor (VS Code, Notepad) and fill it in:
 
 ```env
-# ───────── App ─────────
-APP_ENV=development              # development | production
+APP_ENV=development
 LOG_LEVEL=INFO
-ADMIN_API_KEY=change-me-long-random-string   # protects /admin/chats
+ADMIN_API_KEY=make-up-a-long-random-string
 
-# ───────── WhatsApp (Meta) ─────────
-WA_ACCESS_TOKEN=EAAG...          # System User permanent token (Step E)
-WA_PHONE_NUMBER_ID=1234567890    # API Setup → Phone number ID (NOT the phone number)
-WA_BUSINESS_ACCOUNT_ID=987654321 # API Setup → WhatsApp Business Account ID
-WA_APP_SECRET=abc123...          # App settings → Basic → App secret
-WA_VERIFY_TOKEN=ks-verify-8f3a91c2d7   # any string you invent; same value goes into Meta
-GRAPH_API_VERSION=v23.0          # latest version shown in your Meta app
+WA_ACCESS_TOKEN=EAA...
+WA_PHONE_NUMBER_ID=1234567890123456
+WA_BUSINESS_ACCOUNT_ID=1234567890123456
+WA_APP_SECRET=abc123...
+WA_VERIFY_TOKEN=ks-verify-8f3a91c2d7
+GRAPH_API_VERSION=v23.0
 
-# ───────── Google Gemini (AI brain + voice) ─────────
-GEMINI_API_KEY=AIza...           # aistudio.google.com → Get API key
-GEMINI_MODEL=gemini-3.8-flash    # check ai.google.dev/gemini-api/docs/models
-GEMINI_THINKING_LEVEL=low        # low = faster & cheaper answers
-GEMINI_STT_MODEL=gemini-3.8-flash                # voice note → text
-GEMINI_TTS_MODEL=gemini-3.1-flash-tts-preview    # text → voice
-GEMINI_TTS_VOICE=Sulafat         # female voice you chose
+GEMINI_API_KEY=...
+GEMINI_MODEL=gemini-3.5-flash-lite
+GEMINI_THINKING_LEVEL=low
+GEMINI_STT_MODEL=gemini-3.5-flash-lite
+GEMINI_TTS_MODEL=gemini-3.1-flash-tts-preview
+GEMINI_TTS_VOICE=Sulafat
 
-# ───────── Storage ─────────
-REDIS_URL=rediss://default:password@your-db.upstash.io:6379
-DATABASE_URL=                    # optional, Supabase Postgres (later)
+REDIS_URL=redis://localhost:6379/0
+DATABASE_URL=
 
-# ───────── Bot behaviour ─────────
-DEFAULT_LANGUAGE=gu-IN           # gu-IN | hi-IN | en-IN
-DAILY_MESSAGE_LIMIT=50           # per farmer per day
-MAX_VOICE_SECONDS=120            # longer voice notes are politely refused
-VOICE_REPLY_ALSO_TEXT=false      # true = send text as well as voice (costs 2 messages)
+DEFAULT_LANGUAGE=gu-IN
+DAILY_MESSAGE_LIMIT=50
+MAX_VOICE_SECONDS=120
+VOICE_REPLY_ALSO_TEXT=false
 
-# ───────── Monitoring (optional) ─────────
 SENTRY_DSN=
 ```
 
-| Variable | Where it comes from |
+Rules:
+- **No spaces around `=`** and **no quotes** around values.
+- **Never commit `.env`** to GitHub. It's already in `.gitignore`.
+- **Every time you change `.env`, stop the server (Ctrl+C) and start it again.** The server does not pick up `.env` changes by itself, even with `--reload`.
+
+| Setting | What it does |
 |---|---|
-| `WA_ACCESS_TOKEN` | Section 2.2, Step E |
-| `WA_PHONE_NUMBER_ID`, `WA_BUSINESS_ACCOUNT_ID` | Meta app → WhatsApp → API Setup |
-| `WA_APP_SECRET` | Meta app → App settings → Basic |
-| `WA_VERIFY_TOKEN` | You invent it |
-| `GEMINI_API_KEY` | Section 2.3 |
-| `REDIS_URL` | Section 2.5 |
+| `DEFAULT_LANGUAGE` | language used before a farmer picks one: `gu-IN`, `hi-IN` or `en-IN` |
+| `DAILY_MESSAGE_LIMIT` | messages per farmer per day (India time) |
+| `MAX_VOICE_SECONDS` | longer voice notes get a polite "please keep it shorter" reply |
+| `VOICE_REPLY_ALSO_TEXT` | `true` = send text as well as voice (costs 2 WhatsApp messages) |
+| `ADMIN_API_KEY` | password for `/admin/chats` |
 
 ---
 
-## 4. Build the backend with Claude Code
+## 7. Run the bot on your laptop
 
-1. Create a folder `krishi-sakhi`, and put this `README.md` inside it.
-2. Open a terminal in that folder and run `claude`.
-3. Paste the full prompt from **`CLAUDE_CODE_PROMPT.md`**.
-4. Let Claude Code work through the 5 phases. Review each phase and run the tests when it asks:
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate          # Windows: .venv\Scripts\activate
-   pip install -r requirements.txt
-   pytest -q
-   ```
-5. When all tests pass, create `.env` from `.env.example` using Section 3.
+You need **Redis running** (Docker Desktop open) and **two terminals**.
 
----
-
-## 5. Run locally and connect WhatsApp
-
-**5.1 Start the server**
+**Terminal 1: the bot server** (in the project folder, with `.venv` activated)
 ```bash
 uvicorn app.main:app --reload --port 8000
 ```
-Open http://localhost:8000/health. It should show `{"ok": true}`.
 
-**5.2 Give it a public HTTPS link**
+✅ **Check:** open http://localhost:8000/health in your browser. You should see `{"ok":true}`.
+If you see `"redis":"unreachable"`, Redis isn't running. Go back to [5.3](#53-redis-chat-memory-daily-limits-logs).
+
+**Terminal 2: ngrok**
 ```bash
 ngrok http 8000
 ```
-Copy the `https://xxxx.ngrok-free.app` address. It changes every time you restart ngrok, unless you use a fixed ngrok domain.
 
-**5.3 Connect Meta to your backend**
-1. Go to developers.facebook.com → your app → **WhatsApp → Configuration → Webhook → Edit**.
-2. Enter:
-   - **Callback URL**: `https://xxxx.ngrok-free.app/webhook`
-   - **Verify token**: exactly the same as `WA_VERIFY_TOKEN` in `.env`.
-3. Click **Verify and save**. Meta calls `GET /webhook`, and your server must answer with the challenge.
-4. In **Webhook fields**, click **Subscribe** next to **messages**.
+Copy the **Forwarding** address, e.g. `https://something-random.ngrok-free.dev`.
 
-**5.4 Test from your phone**
-Send these to the bot number (for the test number, your phone must be in the "To" list):
+> Free ngrok accounts get **one fixed domain**. Find it in **dashboard.ngrok.com → Domains** and start ngrok with `ngrok http 8000 --url=https://your-domain.ngrok-free.dev`. Then the URL never changes and you don't have to update Meta every time.
+
+✅ **Check:** open `https://YOUR-NGROK-URL/health` in your browser. You should see `{"ok":true}`. If ngrok shows a warning page first, click **Visit Site**.
+
+**Keep both terminals open** while testing.
+
+---
+
+## 8. Connect WhatsApp to your laptop
+
+### 8.1 Set the webhook
+1. Go to developers.facebook.com → your app → **WhatsApp → Configuration**.
+2. Under **Webhook**, click **Edit** and enter:
+   - **Callback URL:** `https://YOUR-NGROK-URL/webhook` (don't forget `/webhook`)
+   - **Verify token:** exactly your `WA_VERIFY_TOKEN`
+3. Click **Verify and save**.
+
+✅ **Check:** the ngrok terminal shows `GET /webhook 200 OK`.
+
+### 8.2 Subscribe to messages
+Still on **WhatsApp → Configuration**, under **Webhook fields**, click **Manage** and turn on **`messages`**.
+
+### 8.3 Link your app to your WhatsApp Business Account (easy to miss!)
+
+Meta sometimes does **not** link your app to your WhatsApp Business Account automatically. When that happens, the webhook verifies fine but **no messages ever arrive**. Run this once to be sure (it's safe to run again).
+
+Replace `WABA_ID` and `TOKEN` with your `WA_BUSINESS_ACCOUNT_ID` and `WA_ACCESS_TOKEN`:
+
+**Windows** (use `curl.exe`, not `curl`)
+```powershell
+curl.exe -X POST "https://graph.facebook.com/v23.0/WABA_ID/subscribed_apps" -H "Authorization: Bearer TOKEN"
+```
+**Mac / Linux**
+```bash
+curl -X POST "https://graph.facebook.com/v23.0/WABA_ID/subscribed_apps" -H "Authorization: Bearer TOKEN"
+```
+
+✅ **Check:** it prints `{"success":true}`.
+
+---
+
+## 9. Test it from your phone
+
+Send these to the bot's number, from a phone that is in the **"To"** list:
 
 | Send | Expected |
 |---|---|
 | `hello` | 3 language buttons |
 | tap **ગુજરાતી** | Gujarati welcome message |
 | `કપાસમાં સફેદ માખી આવી છે, શું કરું?` | Gujarati text answer |
-| Hindi voice note | Hindi voice-note answer |
-| photo of a leaf | description + advice |
+| a Hindi voice note | Hindi voice-note answer |
+| a photo of a leaf | description + advice |
 | `ભાષા` | language buttons again |
 
-Watch the terminal for errors, and check `http://localhost:8000/admin/chats` with the header `X-Admin-Key`.
+✅ **Check:** each message shows `POST /webhook 200 OK` in the ngrok terminal, and the bot replies within a few seconds.
+
+**See the conversations:** open http://localhost:8000/admin/chats with the header `X-Admin-Key: <your ADMIN_API_KEY>`. For example:
+
+```bash
+curl.exe http://localhost:8000/admin/chats -H "X-Admin-Key: YOUR_ADMIN_API_KEY"
+```
+(Mac/Linux: use `curl` instead of `curl.exe`.)
+
+🎉 If you get replies, you're done with local setup!
 
 ---
 
-## 6. Deploy online
+## 10. Check your setup
+
+When the bot doesn't reply, run these checks **in order**. The first one that fails is your problem.
+Replace `TOKEN`, `PHONE_ID`, `WABA_ID`, `APP_ID` and `APP_SECRET` with your values. On Windows, use `curl.exe`.
+
+**1. Is the server healthy?**
+```bash
+curl http://localhost:8000/health
+```
+Expect `{"ok":true}`.
+
+**2. Is the access token valid?**
+```bash
+curl "https://graph.facebook.com/v23.0/PHONE_ID?fields=display_phone_number,verified_name" -H "Authorization: Bearer TOKEN"
+```
+Expect your bot's phone number. `Invalid OAuth access token` (error 190) means the token is wrong or expired.
+
+**3. Is your app linked to the WhatsApp account?**
+```bash
+curl "https://graph.facebook.com/v23.0/WABA_ID/subscribed_apps" -H "Authorization: Bearer TOKEN"
+```
+**Your app's name must be in the list.** If it isn't, do [8.3](#83-link-your-app-to-your-whatsapp-business-account-easy-to-miss).
+
+**4. Is the webhook URL right, and is `messages` subscribed?**
+Your `APP_ID` is at the top of your app dashboard.
+```bash
+curl "https://graph.facebook.com/v23.0/APP_ID/subscriptions" -H "Authorization: Bearer APP_ID|APP_SECRET"
+```
+Expect `callback_url` = your current ngrok URL + `/webhook`, and `messages` in `fields`.
+
+**5. Does Meta send anything?**
+Send a message from your phone and watch the ngrok terminal (or http://127.0.0.1:4040):
+- **No `POST /webhook` at all:** the problem is on Meta's side (checks 3–4, or your phone isn't in the "To" list).
+- **`POST /webhook 403`:** `WA_APP_SECRET` is wrong.
+- **`POST /webhook 200` but no reply:** read the errors in the server terminal (Terminal 1).
+
+---
+
+## 11. Troubleshooting
+
+| Problem | Cause / fix |
+|---|---|
+| Meta says **"callback URL could not be validated"** | Server or ngrok not running; URL missing `/webhook`; `WA_VERIFY_TOKEN` differs from what you typed in Meta; you changed `.env` without restarting the server |
+| ngrok shows only `GET /webhook`, **never `POST`** | App not linked to the WhatsApp account ([8.3](#83-link-your-app-to-your-whatsapp-business-account-easy-to-miss)); `messages` field not subscribed ([8.2](#82-subscribe-to-messages)); your phone isn't in the "To" list |
+| `POST /webhook 403` | `WA_APP_SECRET` is wrong |
+| `/health` shows `"redis":"unreachable"` | Docker Desktop not open, or container stopped: `docker start krishi-redis` |
+| Upstash Redis **times out** from your laptop | Your network blocks port 6379. Use local Docker Redis ([5.3](#53-redis-chat-memory-daily-limits-logs)) |
+| Error **190 / 401** "Invalid OAuth access token" | Token wrong, expired (24-hour token) or copied incompletely. It must start with `EAA` |
+| Error **131030** "recipient not in allowed list" | Add your phone to the "To" list in API Setup |
+| Error **131047** / no reply after a day | 24-hour window closed: send a new message from your phone first |
+| Changed `.env` but nothing changed | Stop the server (Ctrl+C) and start it again |
+| ngrok URL changed | Update the Callback URL in Meta (8.1), or use your fixed free ngrok domain |
+| **Two replies** to each message | Another app (e.g. an n8n workflow) is also linked to the same WhatsApp account and replying. Check with [check 3](#10-check-your-setup) and turn the other one off |
+| Voice questions get "sorry, something went wrong" | ffmpeg not installed (`ffmpeg -version`), or `GEMINI_STT_MODEL` name wrong |
+| Voice questions get a text answer | Gemini TTS failed (model, voice or language); look for `voice reply failed` in the logs |
+| Voice reply shows as a file, not a voice note | Audio must be OGG/Opus mono; check ffmpeg is a full build |
+| Bot always replies "માફ કરજો, અત્યારે થોડી તકલીફ છે…" and the log shows Gemini **401 `ACCESS_TOKEN_TYPE_UNSUPPORTED`** | `GEMINI_API_KEY` is not a Gemini API key. Create one at aistudio.google.com → **Get API key**. It starts with `AIza` and is 39 characters long. Then restart the server |
+| Gemini **404 model not found** | Model name retired: check ai.google.dev/gemini-api/docs/models |
+| Gemini **429** | Free-tier limits: enable billing |
+| PowerShell: *"running scripts is disabled"* | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
+| PowerShell: `curl` gives strange errors | Use `curl.exe`. In PowerShell 5, `curl` is a different command |
+| Replies stop after a while on Cloud Run | Deploy with `--min-instances 1 --no-cpu-throttling` |
+
+---
+
+## 12. Deploy online
+
+Your laptop can't stay on 24/7, so for real use put the bot on a server.
 
 ### Option A: Railway (easiest)
-1. Push the code to a **private** GitHub repo. Check that `.env` is not included.
-2. Go to railway.app → **New Project → Deploy from GitHub repo** and pick your repo. Railway finds the `Dockerfile` automatically, which also installs ffmpeg.
-3. Optional: **+ New → Database → Redis**, then use its URL as `REDIS_URL`.
-4. In your service's **Variables** tab, open **Raw Editor** and paste your `.env` contents. Change `APP_ENV=production`.
-5. **Settings → Networking → Generate Domain** gives you `https://krishi-sakhi.up.railway.app`.
-6. Open `https://krishi-sakhi.up.railway.app/health` and check it works.
-7. In Meta, go to **WhatsApp → Configuration**, change the Callback URL to `https://krishi-sakhi.up.railway.app/webhook`, then **Verify and save**.
+1. Push the code to a **private** GitHub repo. Check that `.env` is **not** included.
+2. railway.app → **New Project → Deploy from GitHub repo** → pick the repo. Railway finds the `Dockerfile` automatically (it also installs ffmpeg).
+3. Redis: **+ New → Database → Redis**, then use its URL as `REDIS_URL`, or use Upstash.
+4. Your service → **Variables → Raw Editor**: paste your `.env` contents and change `APP_ENV=production`.
+5. **Settings → Networking → Generate Domain** gives you `https://your-bot.up.railway.app`.
+6. Open `https://your-bot.up.railway.app/health` and check you see `{"ok":true}`.
+7. In Meta, go to **WhatsApp → Configuration** and change the Callback URL to `https://your-bot.up.railway.app/webhook`, then **Verify and save**.
 
 ### Option B: Google Cloud Run (data stays in India)
 ```bash
 gcloud auth login
 gcloud config set project YOUR_PROJECT_ID
-gcloud run deploy krishi-sakhi \
-  --source . \
-  --region asia-south1 \
-  --allow-unauthenticated \
-  --min-instances 1 \
-  --no-cpu-throttling \
-  --memory 1Gi
+gcloud run deploy krishi-sakhi --source . --region asia-south1 --allow-unauthenticated --min-instances 1 --no-cpu-throttling --memory 1Gi
 ```
-- Add the environment variables in **Cloud Run → your service → Edit & deploy new revision → Variables & Secrets**. Put the keys in **Secret Manager** instead of plain variables.
-- `--min-instances 1` and `--no-cpu-throttling` are required, because the reply work runs in the background after the webhook has already answered Meta.
-- Use the service URL + `/webhook` as the Meta Callback URL.
+- Add the variables in **Cloud Run → your service → Edit & deploy new revision → Variables & Secrets**. Put keys in **Secret Manager**.
+- `--min-instances 1` and `--no-cpu-throttling` are **required**, because replies are generated in the background after Meta gets its answer.
 - Use Upstash or Memorystore for Redis.
+- Use the service URL + `/webhook` as the Meta Callback URL.
 
 ### After deploying
+- Stop using ngrok, and make sure Meta points to the deployed URL.
 - Send a test message from your phone.
 - Set budget alerts in Google Cloud, Railway and Meta.
 
 ---
 
-## 7. Go-live checklist
+## 13. Go-live checklist
 
-- [ ] Meta business verification approved; app switched to **Live**.
-- [ ] Real business number added, display name approved, payment method added.
-- [ ] Permanent System User token in use (not the 24-hour token).
-- [ ] Webhook points to the deployed URL (not ngrok) and `messages` is subscribed.
+Before real farmers use the bot:
+
+- [ ] **Meta business verification**: business.facebook.com → Settings → Security Centre → Start verification. Upload GST, registration, NGO/trust certificate or a utility bill. This takes 1 day to 2 weeks, so **start early**.
+- [ ] **Real phone number** added in **WhatsApp → API Setup → Add phone number**:
+  - It must not be on normal WhatsApp.
+  - The display name must relate to your organisation.
+  - Save the 6-digit PIN.
+  - Update `WA_PHONE_NUMBER_ID` to the **new** number's ID.
+- [ ] **Payment method** added in WhatsApp Manager → Payment settings.
+- [ ] **Permanent System User token** in use (not the 24-hour token).
+- [ ] **Privacy Policy URL** added in App settings → Basic; app switched from **Development** to **Live**.
+- [ ] Webhook points to the **deployed URL** (not ngrok), `messages` subscribed, app linked to the WhatsApp account (8.3).
 - [ ] Gemini billing enabled; budget alerts set.
 - [ ] An agronomist has reviewed 30–50 real answers in Gujarati and Hindi.
 - [ ] Voice tested with real village recordings (noise, accents, mixed languages).
-- [ ] Privacy policy published; farmers told what is stored and why.
+- [ ] Farmers told what is stored and why.
 - [ ] Farmers onboarded: save the number as "Krishi Sakhi", send "નમસ્તે" once, and a short demo of voice and photo.
-- [ ] `ADMIN_API_KEY` changed from the default; `.env` not in GitHub.
+- [ ] `ADMIN_API_KEY` changed from the default; `.env` not on GitHub.
 
 ---
 
-## 8. Costs (approximate)
+## 14. Costs (approximate)
 
 For 50 farmers × up to 50 messages/day, which is about 75,000 messages/month at full use:
 
 | Item | Rough monthly cost |
 |---|---|
 | WhatsApp replies (from 1 Oct 2026, ~₹0.115 each after 1,000 free) | ₹8,500 (one reply per question) to ₹17,000 (voice + text) |
-| Gemini Flash | depends on model and answer length; set a budget alert |
-| Gemini voice: audio input tokens (voice → text) + TTS audio output tokens (text → voice) | depends on how much farmers use voice; check the Gemini pricing page |
+| Gemini Flash (answers) | depends on model and answer length; set a budget alert |
+| Gemini voice (audio in + TTS audio out) | depends on how much farmers use voice |
 | Railway / Cloud Run + Redis | ₹1,000 – ₹4,000 |
 
-Prices change often. Check each provider's pricing page before budgeting. Real usage is usually far below the maximum.
+Testing with the Meta test number and the Gemini free tier costs nothing. Prices change often, so check each provider's pricing page before budgeting.
 
 ---
 
-## 9. Troubleshooting
-
-| Problem | Likely cause / fix |
-|---|---|
-| Meta says "callback URL could not be validated" | Server not running or not public; `WA_VERIFY_TOKEN` differs from what you typed; URL missing `/webhook` |
-| Messages arrive but no reply | `messages` field not subscribed; wrong `WA_PHONE_NUMBER_ID`; token expired (use the permanent token); check logs |
-| Error 131030 "recipient not in allowed list" | Using the test number: add the phone to the "To" list |
-| Error 190 / 401 | Access token wrong or expired |
-| Same reply sent twice | Webhook too slow or dedup not working; check Redis connection |
-| Voice reply shows as a file, not a voice note | Audio must be OGG with Opus codec, mono |
-| Voice questions get "sorry, something went wrong" | ffmpeg missing, or `GEMINI_STT_MODEL` name wrong; check logs |
-| Voice questions get a text answer instead of voice | Gemini TTS failed (model name, voice name, or language not supported); check logs for `voice reply failed` |
-| Gemini 404 model not found | Model name wrong or retired; check ai.google.dev models page |
-| Gemini 429 | Free-tier limits; enable billing |
-| Replies stop after a while on Cloud Run | Set `--min-instances 1` and `--no-cpu-throttling` |
-| Farmer can't message outside business hours | Not an issue: farmers can always message first; the 24-hour window only limits messages *you* start |
-
----
-
-## 10. Project structure
+## 15. Project structure
 
 ```
-krishi-sakhi/
+Whatsapp-Chatbot/
   app/
-    __init__.py
-    main.py        FastAPI app and routes (/webhook, /health), background task entry
+    main.py        FastAPI app: /webhook, /health, background task entry
     config.py      reads .env
-    handlers.py    message flow: text / voice / photo / buttons
+    handlers.py    message flow: text / voice / photo / language buttons
     whatsapp.py    talks to Meta: send, buttons, audio, media, signature check
     speech.py      Gemini voice ↔ text + ffmpeg
-    brain.py       Gemini + Krishi Sakhi system prompt
+    brain.py       Gemini + system prompt
     lang.py        language detection + fixed messages (gu / hi / en)
     store.py       Redis: duplicates, daily limit, language, memory, logs
     admin.py       /admin/chats
     retry.py       retry helper
   tests/
-    conftest.py    fakes (Meta via respx, Gemini, fakeredis) + payload builders
-    test_flow.py   end-to-end flow tests (everything mocked, real ffmpeg)
-  pytest.ini       pytest settings (async tests)
-  Dockerfile       Python 3.12 + ffmpeg
-  .dockerignore
-  .gitignore
+    conftest.py    fakes (Meta, Gemini, Redis) + payload builders
+    test_flow.py   end-to-end flow tests
+  KRISHIMITRA_SYSTEM_PROMPT.md   detailed system prompt document
+  Dockerfile       Python 3.12 + ffmpeg (used by Railway / Cloud Run)
   .env.example     template for your .env
   requirements.txt
+  pytest.ini
   README.md
-  CLAUDE_CODE_PROMPT.md
 ```
 
 ### Next improvements
-1. **Knowledge base**: add verified crop guides and KVK advisories (Postgres + pgvector) so answers are grounded in them.
+1. **Knowledge base**: verified crop guides and KVK advisories (Postgres + pgvector) so answers are grounded in them.
 2. **Farmer profile**: store village, crops and land size, and add them to the prompt.
-3. **Weather and mandi prices**: add Gemini function calls to a weather API and data.gov.in (Agmarknet).
-4. **Proactive alerts**: send weather or pest alerts using approved WhatsApp utility templates.
+3. **Weather and mandi prices**: Gemini function calls to a weather API and data.gov.in (Agmarknet).
+4. **Proactive alerts**: weather or pest alerts using approved WhatsApp utility templates.
 5. **Admin dashboard**: Streamlit or Retool to review chats and flag wrong answers.
-#   W h a t s a p p - C h a t b o t  
- 

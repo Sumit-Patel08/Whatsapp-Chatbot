@@ -40,9 +40,9 @@ class Settings(BaseSettings):
 
     # Google Gemini (answers + voice, one API key)
     gemini_api_key: str = ""
-    gemini_model: str = "gemini-3.8-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     gemini_thinking_level: str = "low"
-    gemini_stt_model: str = "gemini-3.8-flash"  # voice note -> text
+    gemini_stt_model: str = "gemini-3.5-flash-lite"  # voice note -> text
     gemini_tts_model: str = "gemini-3.1-flash-tts-preview"  # text -> voice
     gemini_tts_voice: str = "Sulafat"  # a warm female prebuilt voice
 

@@ -420,7 +420,7 @@ def test_env_file_inline_comments(tmp_path, monkeypatch):
     s = Settings(_env_file=str(env))
     assert s.app_env == "production" and s.database_url == ""
     assert s.daily_message_limit == 50 and s.wa_verify_token == "ks-verify-8f3a91c2d7"
-    assert s.gemini_model == "gemini-3.8-flash"
+    assert s.gemini_model == "gemini-3.5-flash-lite"
 
 
 def test_real_app_starts_without_keys():
@@ -435,7 +435,7 @@ def test_real_app_starts_without_keys():
 
 
 def test_pcm_helpers():
-    wav = pcm_to_wav(b"  " * 24000)
+    wav = pcm_to_wav(b"\x00\x00" * 24000)
     with wave.open(io.BytesIO(wav)) as w:
         assert (w.getnchannels(), w.getframerate(), w.getnframes()) == (1, 24000, 24000)
     assert sample_rate_from_mime("audio/L16;codec=pcm;rate=16000") == 16000
