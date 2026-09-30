@@ -97,17 +97,31 @@ class GeminiClient:
     """
 
     def __init__(self, api_key: str, timeout_ms: int = 90_000) -> None:
-        self._api_key = api_key
+        self._api_keys = [k.strip() for k in api_key.split(",") if k.strip()]
         self._timeout_ms = timeout_ms
-        self._client: genai.Client | None = None
+        self._clients: list[genai.Client] = []
+        self._index = 0
+        import threading
+        self._lock = threading.Lock()
+
+    @property
+    def num_clients(self) -> int:
+        return max(1, len(self._api_keys))
 
     @property
     def aio(self) -> Any:
-        if self._client is None:
-            self._client = genai.Client(
-                api_key=self._api_key, http_options=types.HttpOptions(timeout=self._timeout_ms)
-            )
-        return self._client.aio
+        if not self._clients:
+            for key in self._api_keys:
+                self._clients.append(
+                    genai.Client(api_key=key, http_options=types.HttpOptions(timeout=self._timeout_ms))
+                )
+            if not self._clients:  # Fallback if no keys provided
+                self._clients.append(genai.Client(api_key=""))
+        
+        with self._lock:
+            client = self._clients[self._index]
+            self._index = (self._index + 1) % len(self._clients)
+        return client.aio
 
 
 class Brain:
@@ -153,8 +167,12 @@ class Brain:
         parts.append(types.Part.from_text(text=question))
         contents.append(types.Content(role="user", parts=parts))
 
+        async def do_call(*a: Any, **kw: Any) -> Any:
+            return await self._client.aio.models.generate_content(*a, **kw)
+
         response = await with_retry(
-            self._client.aio.models.generate_content,
+            do_call,
+            retries=max(2, getattr(self._client, "num_clients", 1) - 1),
             model=self.model,
             contents=contents,
             config=self._config(lang, voice),

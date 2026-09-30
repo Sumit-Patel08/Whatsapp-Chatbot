@@ -165,8 +165,12 @@ class Speech:
         if self.thinking_level and supports_thinking_level(self.stt_model):
             config["thinking_config"] = types.ThinkingConfig(thinking_level=self.thinking_level)
 
+        async def do_call(*a: Any, **kw: Any) -> Any:
+            return await self._client.aio.models.generate_content(*a, **kw)
+
         response = await with_retry(
-            self._client.aio.models.generate_content,
+            do_call,
+            retries=max(2, getattr(self._client, "num_clients", 1) - 1),
             model=self.stt_model,
             contents=[
                 types.Content(role="user", parts=[
@@ -199,8 +203,12 @@ class Speech:
 
     async def _tts_wav(self, text: str, lang: str) -> bytes:
         language = LANGUAGE_NAMES.get(lang, LANGUAGE_NAMES["gu-IN"])[0]
+        async def do_call(*a: Any, **kw: Any) -> Any:
+            return await self._client.aio.models.generate_content(*a, **kw)
+
         response = await with_retry(
-            self._client.aio.models.generate_content,
+            do_call,
+            retries=max(2, getattr(self._client, "num_clients", 1) - 1),
             model=self.tts_model,
             contents=f"{TTS_STYLE.format(language=language)}\n\n{text}",
             config=types.GenerateContentConfig(

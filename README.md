@@ -441,7 +441,7 @@ Send a message from your phone and watch the ngrok terminal (or http://127.0.0.1
 | Voice questions get "sorry, something went wrong" | ffmpeg not installed (`ffmpeg -version`), or `GEMINI_STT_MODEL` name wrong |
 | Voice questions get a text answer | Gemini TTS failed (model, voice or language); look for `voice reply failed` in the logs |
 | Voice reply shows as a file, not a voice note | Audio must be OGG/Opus mono; check ffmpeg is a full build |
-| Bot always replies "માફ કરજો, અત્યારે થોડી તકલીફ છે…" and the log shows Gemini **401 `ACCESS_TOKEN_TYPE_UNSUPPORTED`** | `GEMINI_API_KEY` is not a Gemini API key. Create one at aistudio.google.com → **Get API key**. It starts with `AIza` and is 39 characters long. Then restart the server |
+| Bot always replies "માફ કરજો, અત્યારે થોડી તકલીફ છે…" and the log shows Gemini **401 `ACCESS_TOKEN_TYPE_UNSUPPORTED`** | `GEMINI_API_KEY` is not a Gemini API key. Create one at aistudio.google.com → **Get API key** (it usually starts with `AQ.` or `AIza`). Then restart the server |
 | Gemini **404 model not found** | Model name retired: check ai.google.dev/gemini-api/docs/models |
 | Gemini **429** | Free-tier limits: enable billing |
 | PowerShell: *"running scripts is disabled"* | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |

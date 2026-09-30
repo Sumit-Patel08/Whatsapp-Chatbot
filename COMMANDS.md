@@ -123,7 +123,7 @@ curl.exe "https://generativelanguage.googleapis.com/v1beta/models?pageSize=100" 
 | Result | Meaning |
 |---|---|
 | model details | ✅ key and model OK |
-| `401 ACCESS_TOKEN_TYPE_UNSUPPORTED` | wrong kind of key: get one starting with `AIza` from aistudio.google.com/apikey |
+| `401 ACCESS_TOKEN_TYPE_UNSUPPORTED` | wrong kind of key: get an API key (e.g. starting with `AQ.` or `AIza`) from aistudio.google.com/apikey |
 | `404` | model name wrong or retired |
 | `429` | free-tier limit hit: wait or enable billing |
 | `503 high demand` | Google is overloaded: temporary, try again in a minute |

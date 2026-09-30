@@ -56,7 +56,13 @@ async def with_retry(
         except Exception as exc:
             if attempt >= retries or not is_retryable(exc):
                 raise
-            delay = BASE_DELAY * (2**attempt) + (random.uniform(0, 0.5) if BASE_DELAY else 0)
+            
+            is_rate_limit = status_code_of(exc) == 429
+            if is_rate_limit:
+                delay = 0.1  # Fast retry for 429 since we rotate API keys
+            else:
+                delay = BASE_DELAY * (2**attempt) + (random.uniform(0, 0.5) if BASE_DELAY else 0)
+            
             attempt += 1
             log.warning(
                 "%s failed (%s: status=%s), retry %d/%d in %.1fs",
