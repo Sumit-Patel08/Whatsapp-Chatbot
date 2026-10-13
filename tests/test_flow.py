@@ -223,7 +223,7 @@ async def test_unsupported_type(h):
 
 async def test_voice_flow(h, tone_ogg):
     h.media["MEDIA_AUDIO"] = (tone_ogg, "audio/ogg; codecs=opus")
-    h.gemini.reply = "बहन, पीले चिपचिपे ट्रैप लगाइए और नीम का तेल छिड़किए।"
+    h.gemini.reply = "किसान मित्र, पीले चिपचिपे ट्रैप लगाइए और नीम का तेल छिड़किए।"
 
     await h.run(audio_msg("MEDIA_AUDIO"))
 

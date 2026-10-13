@@ -43,7 +43,7 @@ TTS_SAMPLE_RATE = 24000  # Gemini TTS returns raw 16-bit little-endian PCM, 24 k
 TTS_CHAR_LIMIT = 2000  # voice answers are <= 80 words; this only guards unusual long text
 
 TRANSCRIBE_INSTRUCTION = """\
-You transcribe WhatsApp voice notes sent by women farmers in Gujarat, India.
+You transcribe WhatsApp voice notes sent by farmers in Gujarat, India.
 - Write down exactly what was said. Do not translate, summarise, correct, answer or add anything.
 - Use the script of the spoken language: Gujarati script for Gujarati, Devanagari for Hindi,
   Latin letters for English. Keep English farming words (DAP, urea, spray, pump) as spoken.
@@ -53,7 +53,7 @@ You transcribe WhatsApp voice notes sent by women farmers in Gujarat, India.
 
 TTS_STYLE = (
     "Read the following aloud in {language}, in a warm, gentle and kind voice, "
-    "at a calm, slightly slow pace, like a caring elder sister from the village:"
+    "at a calm, slightly slow pace, like a caring, helpful friend from the village:"
 )
 
 

@@ -1,1 +1,1 @@
-"""Krishi Sakhi: WhatsApp helper for women farmers."""
+"""Krishi Sakhi: WhatsApp helper for farmers."""

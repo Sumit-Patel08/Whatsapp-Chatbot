@@ -69,7 +69,7 @@ def language_from_button(button_id: str) -> str | None:
 
 
 # ── Fixed messages ──────────────────────────────────────────────────────────
-# Hindi uses feminine forms for the bot ("सकती हूँ") and for the farmer ("भेज सकती हैं").
+# Messages use gender-neutral addressing for the farmer ("ખેડૂત મિત્ર", "किसान मित्र", "farmer friend").
 
 CHOOSE_LANGUAGE = (
     "નમસ્તે! હું કૃષિ સખી છું. 🙏\n"
@@ -83,19 +83,19 @@ CHOOSE_LANGUAGE = (
 MESSAGES: dict[str, dict[str, str]] = {
     "welcome": {
         GU: (
-            "નમસ્તે બહેન! 🙏 હું કૃષિ સખી છું.\n"
+            "નમસ્તે ખેડૂત મિત્ર! 🙏 હું કૃષિ સખી છું.\n"
             "ખેતી, પશુપાલન, હવામાન કે બજાર ભાવ વિશે મને કંઈ પણ પૂછો.\n"
             "તમે લખીને, વોઇસ મેસેજમાં બોલીને કે પાકનો ફોટો મોકલીને પૂછી શકો છો.\n"
             "ભાષા બદલવા માટે \"ભાષા\" લખો."
         ),
         HI: (
-            "नमस्ते बहन! 🙏 मैं कृषि सखी हूँ।\n"
+            "नमस्ते किसान मित्र! 🙏 मैं कृषि सखी हूँ।\n"
             "खेती, पशुपालन, मौसम या मंडी भाव के बारे में मुझसे कुछ भी पूछिए।\n"
-            "आप लिखकर, वॉइस मैसेज में बोलकर या फसल की फोटो भेजकर पूछ सकती हैं।\n"
+            "आप लिखकर, वॉइस मैसेज में बोलकर या फसल की फोटो भेजकर पूछ सकते हैं।\n"
             "भाषा बदलने के लिए \"भाषा\" लिखिए।"
         ),
         EN: (
-            "Namaste, sister! 🙏 I am Krishi Sakhi.\n"
+            "Namaste, farmer friend! 🙏 I am Krishi Sakhi.\n"
             "Ask me anything about farming, animals, weather or market prices.\n"
             "You can type, send a voice message, or send a photo of your crop.\n"
             "To change the language, type \"language\"."
@@ -103,17 +103,17 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "limit_reached": {
         GU: (
-            "બહેન, આજે તમે ઘણા પ્રશ્નો પૂછ્યા છે અને આજની મર્યાદા પૂરી થઈ ગઈ છે. "
+            "ખેડૂત મિત્ર, આજે તમે ઘણા પ્રશ્નો પૂછ્યા છે અને આજની મર્યાદા પૂરી થઈ ગઈ છે. "
             "કાલે ફરી પૂછજો. 🙏\n"
             "તાત્કાલિક મદદ માટે કિસાન કોલ સેન્ટર 1800-180-1551 પર ફોન કરો."
         ),
         HI: (
-            "बहन, आज आपने बहुत सवाल पूछे हैं और आज की सीमा पूरी हो गई है। "
+            "किसान मित्र, आज आपने बहुत सवाल पूछे हैं और आज की सीमा पूरी हो गई है। "
             "कल फिर से पूछिए। 🙏\n"
             "ज़रूरी मदद के लिए किसान कॉल सेंटर 1800-180-1551 पर फ़ोन कीजिए।"
         ),
         EN: (
-            "Sister, you have asked many questions today and today's limit is reached. "
+            "Farmer friend, you have asked many questions today and today's limit is reached. "
             "Please ask again tomorrow. 🙏\n"
             "For urgent help, call the Kisan Call Centre on 1800-180-1551."
         ),
@@ -130,15 +130,15 @@ MESSAGES: dict[str, dict[str, str]] = {
     },
     "voice_too_long": {
         GU: (
-            "બહેન, આ વોઇસ મેસેજ બહુ લાંબો છે. "
+            "ખેડૂત મિત્ર, આ વોઇસ મેસેજ બહુ લાંબો છે. "
             "કૃપા કરીને {limit} સેકન્ડથી ટૂંકો મેસેજ મોકલો, અથવા પ્રશ્ન નાના ભાગમાં પૂછો. 🙏"
         ),
         HI: (
-            "बहन, यह वॉइस मैसेज बहुत लंबा है। "
+            "किसान मित्र, यह वॉइस मैसेज बहुत लंबा है। "
             "कृपया {limit} सेकंड से छोटा मैसेज भेजिए, या सवाल छोटे हिस्सों में पूछिए। 🙏"
         ),
         EN: (
-            "Sister, this voice message is too long. "
+            "Farmer friend, this voice message is too long. "
             "Please send one shorter than {limit} seconds, or ask in smaller parts. 🙏"
         ),
     },
