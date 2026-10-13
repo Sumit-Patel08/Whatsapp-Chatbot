@@ -72,9 +72,9 @@ def language_from_button(button_id: str) -> str | None:
 # Messages use gender-neutral addressing for the farmer ("ખેડૂત મિત્ર", "किसान मित्र", "farmer friend").
 
 CHOOSE_LANGUAGE = (
-    "નમસ્તે! હું કૃષિ સખી છું. 🙏\n"
-    "नमस्ते! मैं कृषि सखी हूँ।\n"
-    "Namaste! I am Krishi Sakhi.\n\n"
+    "નમસ્તે મિત્રો! હું કૃષિ મિત્ર છું. 🙏\n"
+    "नमस्ते मित्रों! मैं कृषि मित्र हूँ।\n"
+    "Namaste friends! I am Krishi Mitra.\n\n"
     "તમારી ભાષા પસંદ કરો\n"
     "अपनी भाषा चुनिए\n"
     "Choose your language"
@@ -83,19 +83,19 @@ CHOOSE_LANGUAGE = (
 MESSAGES: dict[str, dict[str, str]] = {
     "welcome": {
         GU: (
-            "નમસ્તે ખેડૂત મિત્ર! 🙏 હું કૃષિ સખી છું.\n"
+            "નમસ્તે મિત્રો! 🙏 હું કૃષિ મિત્ર છું.\n"
             "ખેતી, પશુપાલન, હવામાન કે બજાર ભાવ વિશે મને કંઈ પણ પૂછો.\n"
             "તમે લખીને, વોઇસ મેસેજમાં બોલીને કે પાકનો ફોટો મોકલીને પૂછી શકો છો.\n"
             "ભાષા બદલવા માટે \"ભાષા\" લખો."
         ),
         HI: (
-            "नमस्ते किसान मित्र! 🙏 मैं कृषि सखी हूँ।\n"
+            "नमस्ते मित्रों! 🙏 मैं कृषि मित्र हूँ।\n"
             "खेती, पशुपालन, मौसम या मंडी भाव के बारे में मुझसे कुछ भी पूछिए।\n"
             "आप लिखकर, वॉइस मैसेज में बोलकर या फसल की फोटो भेजकर पूछ सकते हैं।\n"
             "भाषा बदलने के लिए \"भाषा\" लिखिए।"
         ),
         EN: (
-            "Namaste, farmer friend! 🙏 I am Krishi Sakhi.\n"
+            "Namaste friends! 🙏 I am Krishi Mitra.\n"
             "Ask me anything about farming, animals, weather or market prices.\n"
             "You can type, send a voice message, or send a photo of your crop.\n"
             "To change the language, type \"language\"."
