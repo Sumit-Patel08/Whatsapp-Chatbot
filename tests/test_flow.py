@@ -313,10 +313,78 @@ async def test_voice_too_long(h, tone_ogg):
 JPEG = b"\xff\xd8\xff\xe0fake-jpeg-bytes\xff\xd9"
 
 
-async def test_image_flow_with_caption(h):
+def _mock_tts(monkeypatch, bot, calls: list[tuple[str, str]] | None = None):
+    async def fake_synthesize(text: str, lang: str) -> bytes:
+        if calls is not None:
+            calls.append((text, lang))
+        return b"OggSfake-opus-voice-note"
+
+    monkeypatch.setattr(bot.speech, "synthesize_voice_note", fake_synthesize)
+
+
+async def test_image_without_saved_language_asks_menu_first_then_replies_voice(h, monkeypatch):
+    tts_calls: list[tuple[str, str]] = []
+    _mock_tts(monkeypatch, h.bot, tts_calls)
+    h.media["MEDIA_IMG"] = (JPEG, "image/jpeg")
+    h.gemini.reply = "किसान मित्र, यह सफेद मक्खी हो सकती है। नीमास्त्र का छिड़काव करें।"
+
+    # 1. Direct photo upload without menu selection -> language menu first, no Gemini/quota used
+    await h.run(image_msg("MEDIA_IMG"))
+    replies = h.replies()
+    assert len(replies) == 1
+    assert replies[0]["type"] == "interactive"
+    assert _button_titles(replies[0]) == ["ગુજરાતી", "हिंदी", "English"]
+    assert h.gemini.calls == []
+    assert await h.store.get_language(FARMER) is None
+    assert await h.store.count_message(FARMER) == 1  # not counted yet (this call increments to 1)
+
+    # 2. Tap "हिंदी": saved + pending photo answered directly as a voice note
+    await h.run(button_reply("lang:hi-IN", "हिंदी"))
+    assert await h.store.get_language(FARMER) == "hi-IN"
+    call = h.gemini.calls[0]
+    assert "VOICE REPLY" in call["config"].system_instruction
+    assert "reply in Hindi" in call["config"].system_instruction
+    assert call["contents"][-1].parts[0].inline_data.data == JPEG
+    assert "without a question" in call["contents"][-1].parts[1].text
+
+    assert tts_calls == [(h.gemini.reply, "hi-IN")]
+    replies = h.replies()
+    assert len(replies) == 2  # [language buttons, audio reply] -> no welcome/text clutter
+    assert replies[1]["type"] == "audio"
+    assert replies[1]["audio"] == {"id": "UPLOADED1", "voice": True}
+
+    assert (await h.store.get_history(FARMER))[-1]["q"] == "[photo]"
+    logs = await h.store.recent_logs(FARMER)
+    assert logs[0]["type"] == "image" and logs[0]["language"] == "hi-IN"
+
+
+async def test_image_with_caption_without_saved_language_still_asks_menu_first(h, monkeypatch):
+    tts_calls: list[tuple[str, str]] = []
+    _mock_tts(monkeypatch, h.bot, tts_calls)
     h.media["MEDIA_IMG"] = (JPEG, "image/jpeg")
     caption = "આ પાંદડા પર શું થયું છે?"
-    h.gemini.reply = "મને પાંદડા પર સફેદ ડાઘ દેખાય છે. કદાચ ભૂકી છારો છે (બહુ પાકું નથી)."
+
+    await h.run(image_msg("MEDIA_IMG", caption=caption))
+    assert h.replies()[0]["type"] == "interactive"
+    assert h.gemini.calls == []
+
+    await h.run(button_reply("lang:gu-IN", "ગુજરાતી"))
+    call = h.gemini.calls[0]
+    assert call["contents"][-1].parts[1].text == caption
+    assert "reply in Gujarati" in call["config"].system_instruction
+    assert tts_calls == [(h.gemini.reply, "gu-IN")]
+    assert h.replies()[-1]["type"] == "audio"
+    assert (await h.store.get_history(FARMER))[-1]["q"] == f"[photo] {caption}"
+
+
+async def test_image_flow_with_saved_language_replies_voice_only(h, monkeypatch):
+    await h.store.set_language(FARMER, "gu-IN")
+    h.settings.voice_reply_also_text = True  # image replies stay voice-only unless TTS fails
+    tts_calls: list[tuple[str, str]] = []
+    _mock_tts(monkeypatch, h.bot, tts_calls)
+    h.media["MEDIA_IMG"] = (JPEG, "image/jpeg")
+    caption = "આ પાંદડા પર શું થયું છે?"
+    h.gemini.reply = "ખેડૂત મિત્ર, પાંદડા પર ભૂકી છારો દેખાય છે. ખાટી છાસનો છંટકાવ કરો."
 
     await h.run(image_msg("MEDIA_IMG", caption=caption))
 
@@ -324,21 +392,37 @@ async def test_image_flow_with_caption(h):
     assert parts[0].inline_data.data == JPEG
     assert parts[0].inline_data.mime_type == "image/jpeg"
     assert parts[1].text == caption
-    assert "PHOTOS" in h.gemini.calls[0]["config"].system_instruction
-    assert h.reply_texts() == [h.gemini.reply]
-    assert await h.store.get_language(FARMER) == "gu-IN"
+    cfg = h.gemini.calls[0]["config"].system_instruction
+    assert "PHOTOS" in cfg and "VOICE REPLY" in cfg
+    assert tts_calls == [(h.gemini.reply, "gu-IN")]
+    replies = h.replies()
+    assert [r["type"] for r in replies] == ["audio"]
+    assert replies[0]["audio"] == {"id": "UPLOADED1", "voice": True}
     assert (await h.store.get_history(FARMER))[-1]["q"] == f"[photo] {caption}"
 
 
-async def test_image_without_caption_uses_saved_language(h):
+async def test_image_voice_falls_back_to_text_only_on_tts_error(h):
     await h.store.set_language(FARMER, "hi-IN")
     h.media["MEDIA_IMG"] = (JPEG, "image/jpeg")
+    h.gemini.tts_error = RuntimeError("TTS down")
     await h.run(image_msg("MEDIA_IMG"))
 
     call = h.gemini.calls[0]
     assert "reply in Hindi" in call["config"].system_instruction
     assert "without a question" in call["contents"][-1].parts[1].text
-    assert len(h.reply_texts()) == 1
+    assert [r["type"] for r in h.replies()] == ["text"]
+    assert h.reply_texts() == [h.gemini.reply]
+    assert (await h.store.recent_logs(FARMER))[0]["status"] == "voice_fallback_text"
+
+
+async def test_image_flow_real_ffmpeg(h, ffmpeg):
+    await h.store.set_language(FARMER, "gu-IN")
+    h.media["MEDIA_IMG"] = (JPEG, "image/jpeg")
+    await h.run(image_msg("MEDIA_IMG"))
+
+    ogg = h.uploads[0][h.uploads[0].find(b"OggS"):]
+    assert ogg_opus_channels(ogg) == 1
+    assert [r["type"] for r in h.replies()] == ["audio"]
 
 
 async def test_media_download_failure_sends_error(h):
@@ -346,6 +430,103 @@ async def test_media_download_failure_sends_error(h):
     await h.run(image_msg("MEDIA_MISSING"))  # graph returns 404
     assert h.gemini.calls == []
     assert h.reply_texts() == [L.message("error", "en-IN")]
+
+
+async def test_natural_farming_prompt_and_rag_context(h):
+    from app.knowledge import KnowledgeBase
+
+    kb = KnowledgeBase.from_raw_chunks(
+        [
+            {
+                "id": "nf-jeev",
+                "section": "Soil Health",
+                "title": "Preparation of Jeevamrit",
+                "pages": "8",
+                "keywords": "jeevamrit જીવામૃત cow dung",
+                "text": "Mix 10 kg cow dung, 10 L urine, 2 kg jaggery in 180 L water.",
+                "embedding": [0.0, 1.0, 0.0],
+            },
+            {
+                "id": "nf-buttermilk",
+                "section": "Plant Protection",
+                "title": "Preparation of Sour buttermilk",
+                "pages": "23",
+                "keywords": "buttermilk ખાટી છાસ fungicide ફૂગ",
+                "text": "Mix 3 litres sour buttermilk with 100 litres water and spray as fungicide.",
+                "embedding": [1.0, 0.0, 0.0],
+            },
+        ],
+        dimensions=3,
+    )
+    h.bot.brain.knowledge = kb
+    h.bot.brain.rag_top_k = 1
+
+    await h.run(text_msg("કપાસમાં ફૂગ રોગ માટે ખાટી છાસ કેવી રીતે વાપરવી?"))
+
+    instruction = h.gemini.calls[0]["config"].system_instruction
+    assert "NEVER recommend synthetic chemical pesticides" in instruction
+    assert "<natural_farming_context>" in instruction
+    assert "3 litres sour buttermilk" in instruction
+    assert "10 kg cow dung" not in instruction  # only top-1 chunk injected, not full DB
+    assert len(h.gemini.embed_calls) == 1
+
+
+async def test_rag_image_uses_visual_keywords_for_retrieval(h, monkeypatch):
+    from app.knowledge import KnowledgeBase
+
+    _mock_tts(monkeypatch, h.bot)
+    await h.store.set_language(FARMER, "gu-IN")
+    h.media["MEDIA_IMG"] = (JPEG, "image/jpeg")
+
+    kb = KnowledgeBase.from_raw_chunks(
+        [
+            {
+                "id": "nf-neem",
+                "section": "Plant Protection",
+                "title": "Preparation of Neemastra",
+                "pages": "22",
+                "keywords": "neemastra whitefly aphids sucking pest",
+                "text": "Crush 5 kg neem leaves with 5 L cow urine and 1 kg dung in 100 L water.",
+                "embedding": [1.0, 0.0, 0.0],
+            }
+        ],
+        dimensions=3,
+    )
+    h.bot.brain.knowledge = kb
+    h.bot.brain.rag_top_k = 1
+
+    await h.run(image_msg("MEDIA_IMG"))
+
+    # Call 0 = vision tag extractor, Call 1 = final voice answer with retrieved context
+    assert len(h.gemini.calls) == 2
+    assert "keyword extractor" in h.gemini.calls[0]["config"].system_instruction
+    final_instruction = h.gemini.calls[1]["config"].system_instruction
+    assert "Preparation of Neemastra" in final_instruction
+    assert "VOICE REPLY" in final_instruction
+    assert [r["type"] for r in h.replies()] == ["audio"]
+
+
+async def test_pending_image_overwrites_with_latest_photo_before_language_tap(h, monkeypatch):
+    _mock_tts(monkeypatch, h.bot)
+    h.media["MEDIA_1"] = (JPEG, "image/jpeg")
+    h.media["MEDIA_2"] = (b"\xff\xd8\xff\xe0second-photo\xff\xd9", "image/jpeg")
+
+    await h.run(image_msg("MEDIA_1", caption="first"))
+    await h.run(image_msg("MEDIA_2", caption="second"))
+    await h.run(button_reply("lang:en-IN", "English"))
+
+    assert len(h.gemini.calls) == 1
+    parts = h.gemini.calls[0]["contents"][-1].parts
+    assert parts[0].inline_data.data == b"\xff\xd8\xff\xe0second-photo\xff\xd9"
+    assert parts[1].text == "second"
+    assert [r["type"] for r in h.replies() if r["type"] == "audio"]
+
+
+def test_knowledge_base_missing_file_returns_empty(tmp_path):
+    from app.knowledge import KnowledgeBase
+
+    kb = KnowledgeBase.load(tmp_path / "does-not-exist.json")
+    assert not kb.is_ready
 
 
 # ── Phase 5: admin, reliability, config ────────────────────────────────────

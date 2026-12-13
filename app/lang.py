@@ -80,6 +80,12 @@ CHOOSE_LANGUAGE = (
     "Choose your language"
 )
 
+CHOOSE_LANGUAGE_FOR_PHOTO = (
+    "તમારો ફોટો મળી ગયો છે! 🙏 અવાજમાં જવાબ સાંભળવા તમારી ભાષા પસંદ કરો:\n"
+    "आपकी फ़ोटो मिल गई है! आवाज़ में जवाब सुनने के लिए अपनी भाषा चुनिए:\n"
+    "Photo received! Choose your language to hear the voice answer:"
+)
+
 MESSAGES: dict[str, dict[str, str]] = {
     "welcome": {
         GU: (

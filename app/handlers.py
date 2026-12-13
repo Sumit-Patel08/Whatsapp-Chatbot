@@ -133,6 +133,13 @@ class Bot:
             if L.is_language_command(text) or (saved_lang is None and L.detect_script(text) is None):
                 await self._ask_language(ex)
                 return
+        elif ex.type == "image" and saved_lang is None:
+            image = msg["image"]
+            caption = (image.get("caption") or "").strip()
+            ex.question = f"[photo] {caption}".strip()
+            await self.store.set_pending_image(ex.phone, image["id"], caption, ex.message_id)
+            await self._ask_language(ex, body=L.CHOOSE_LANGUAGE_FOR_PHOTO)
+            return
 
         if not await self._within_daily_limit(ex):
             return
@@ -142,14 +149,14 @@ class Bot:
         elif ex.type == "audio":
             await self._on_audio(msg, ex, saved_lang)
         elif ex.type == "image":
-            await self._on_image(msg, ex, saved_lang)
+            await self._on_image(msg, ex)
         else:
             await self._on_unsupported(ex)
 
     # ── Flows ──────────────────────────────────────────────────────────────
 
-    async def _ask_language(self, ex: Exchange) -> None:
-        await self.wa.send_buttons(ex.phone, L.CHOOSE_LANGUAGE, L.LANGUAGE_BUTTONS)
+    async def _ask_language(self, ex: Exchange, body: str = L.CHOOSE_LANGUAGE) -> None:
+        await self.wa.send_buttons(ex.phone, body, L.LANGUAGE_BUTTONS)
         ex.status, ex.answer = "language_menu", "[language buttons]"
 
     async def _on_language_button(self, msg: dict[str, Any], ex: Exchange) -> bool:
@@ -158,7 +165,19 @@ class Bot:
         if chosen is None:
             return False
         await self.store.set_language(ex.phone, chosen)
-        ex.lang, ex.question, ex.status = chosen, reply.get("title", chosen), "language_set"
+        ex.lang = chosen
+
+        pending = await self.store.pop_pending_image(ex.phone)
+        if pending is not None:
+            ex.type = "image"
+            caption = pending.get("caption", "")
+            ex.question = f"[photo] {caption}".strip()
+            if not await self._within_daily_limit(ex):
+                return True
+            await self._process_image(pending["media_id"], caption, ex)
+            return True
+
+        ex.question, ex.status = reply.get("title", chosen), "language_set"
         ex.answer = L.message("welcome", chosen)
         await self.wa.send_text(ex.phone, ex.answer)
         return True
@@ -179,6 +198,7 @@ class Bot:
             ex.lang = script_lang  # reply in the script she just used
             if saved_lang is None:
                 await self.store.set_language(ex.phone, script_lang)
+                await self.store.clear_pending_image(ex.phone)
         ex.answer = await self._ask_brain(ex)
         await self.wa.send_text(ex.phone, to_whatsapp_format(ex.answer))
         await self.store.add_history(ex.phone, ex.question, ex.answer)
@@ -207,11 +227,30 @@ class Bot:
             ex.lang = spoken_lang
             if saved_lang is None:
                 await self.store.set_language(ex.phone, spoken_lang)
+                await self.store.clear_pending_image(ex.phone)
 
         ex.answer = await self._ask_brain(ex, voice=True)
         await self.store.add_history(ex.phone, ex.question, ex.answer)
+        await self._send_voice_reply(ex, allow_also_text=True)
 
-        # Voice reply; on any failure fall back to a single text reply.
+    async def _on_image(self, msg: dict[str, Any], ex: Exchange) -> None:
+        image = msg["image"]
+        caption = (image.get("caption") or "").strip()
+        ex.question = f"[photo] {caption}".strip()  # how it is remembered and logged
+        script_lang = L.detect_script(caption)
+        if script_lang:
+            ex.lang = script_lang
+        await self._process_image(image["id"], caption, ex)
+
+    async def _process_image(self, media_id: str, caption: str, ex: Exchange) -> None:
+        data, mime_type = await self.wa.download_media(media_id)
+        mime_type = mime_type.split(";")[0].strip() or "image/jpeg"
+        ex.answer = await self._ask_brain(ex, question=caption, image=(data, mime_type), voice=True)
+        await self.store.add_history(ex.phone, ex.question, ex.answer)
+        await self._send_voice_reply(ex, allow_also_text=False)
+
+    async def _send_voice_reply(self, ex: Exchange, allow_also_text: bool = True) -> None:
+        """Send `ex.answer` as a WhatsApp voice note; fall back to text only if TTS fails."""
         try:
             note = await self.speech.synthesize_voice_note(ex.answer, ex.lang)
             media_id = await self.wa.upload_media(note, "audio/ogg", "krishi-sakhi.ogg")
@@ -221,24 +260,8 @@ class Bot:
             ex.status = "voice_fallback_text"
             await self.wa.send_text(ex.phone, to_whatsapp_format(ex.answer))
             return
-        if self.settings.voice_reply_also_text:  # costs a second WhatsApp message
+        if allow_also_text and self.settings.voice_reply_also_text:  # costs a second WhatsApp message
             await self.wa.send_text(ex.phone, to_whatsapp_format(ex.answer))
-
-    async def _on_image(self, msg: dict[str, Any], ex: Exchange, saved_lang: str | None) -> None:
-        image = msg["image"]
-        caption = (image.get("caption") or "").strip()
-        ex.question = f"[photo] {caption}".strip()  # how it is remembered and logged
-        script_lang = L.detect_script(caption)
-        if script_lang:
-            ex.lang = script_lang
-            if saved_lang is None:
-                await self.store.set_language(ex.phone, script_lang)
-
-        data, mime_type = await self.wa.download_media(image["id"])
-        mime_type = mime_type.split(";")[0].strip() or "image/jpeg"
-        ex.answer = await self._ask_brain(ex, question=caption, image=(data, mime_type))
-        await self.wa.send_text(ex.phone, to_whatsapp_format(ex.answer))
-        await self.store.add_history(ex.phone, ex.question, ex.answer)
 
     async def _on_unsupported(self, ex: Exchange) -> None:
         ex.status = "unsupported"

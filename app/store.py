@@ -8,6 +8,7 @@ Keys (all prefixed "ks:"):
   ks:limitnote:{phone}:{date}   "limit reached" already sent today
   ks:lang:{phone}               saved language, no expiry
   ks:hist:{phone}               last N Q/A pairs as JSON list, 7 days
+  ks:pending_img:{phone}        pending photo awaiting language choice, 30 min
 Stream:
   chatlog                       one entry per exchange (see ChatLogEntry)
 """
@@ -26,6 +27,7 @@ IST = timezone(timedelta(hours=5, minutes=30))
 DEDUP_TTL = 24 * 3600
 COUNT_TTL = 48 * 3600
 HISTORY_TTL = 7 * 24 * 3600
+PENDING_IMAGE_TTL = 30 * 60
 HISTORY_PAIRS = 6
 CHATLOG_STREAM = "chatlog"
 CHATLOG_MAXLEN = 200_000  # approximate cap so Redis memory stays bounded
@@ -88,6 +90,28 @@ class Store:
 
     async def set_language(self, phone: str, lang: str) -> None:
         await self.redis.set(f"ks:lang:{phone}", lang)
+
+    # ── Pending photo (awaiting language selection) ────────────────────────
+
+    async def set_pending_image(
+        self, phone: str, media_id: str, caption: str = "", message_id: str = ""
+    ) -> None:
+        payload = json.dumps(
+            {"media_id": media_id, "caption": caption, "message_id": message_id},
+            ensure_ascii=False,
+        )
+        await self.redis.set(f"ks:pending_img:{phone}", payload, ex=PENDING_IMAGE_TTL)
+
+    async def pop_pending_image(self, phone: str) -> dict[str, str] | None:
+        key = f"ks:pending_img:{phone}"
+        async with self.redis.pipeline(transaction=True) as pipe:
+            pipe.get(key)
+            pipe.delete(key)
+            raw, _ = await pipe.execute()
+        return json.loads(raw) if raw else None
+
+    async def clear_pending_image(self, phone: str) -> None:
+        await self.redis.delete(f"ks:pending_img:{phone}")
 
     # ── Conversation memory ────────────────────────────────────────────────
 

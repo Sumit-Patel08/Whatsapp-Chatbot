@@ -70,12 +70,22 @@ class FakeGemini:
         self.calls: list[dict[str, Any]] = []  # answer calls only
         self.stt_calls: list[dict[str, Any]] = []
         self.tts_calls: list[dict[str, Any]] = []
+        self.embed_calls: list[dict[str, Any]] = []
         self.reply = "જવાબ: લીમડાના તેલનો છંટકાવ કરો."
         self.errors: list[Exception] = []  # raised in order by answer calls
         self.transcript = "कपास में सफेद मक्खी आ गई है"
         self.stt_language = "hi-IN"
         self.tts_error: Exception | None = None
-        self.aio = SimpleNamespace(models=SimpleNamespace(generate_content=self._generate))
+        self.aio = SimpleNamespace(
+            models=SimpleNamespace(
+                generate_content=self._generate,
+                embed_content=self._embed,
+            )
+        )
+
+    async def _embed(self, **kwargs: Any) -> Any:
+        self.embed_calls.append(kwargs)
+        return SimpleNamespace(embeddings=[SimpleNamespace(values=[1.0, 0.0, 0.0])])
 
     async def _generate(self, **kwargs: Any) -> Any:
         config = kwargs.get("config")

@@ -103,7 +103,8 @@ def sample_rate_from_mime(mime_type: str | None, default: int = TTS_SAMPLE_RATE)
 def clean_for_speech(text: str) -> str:
     """Remove markdown, emojis, bullets and links so TTS reads only words."""
     text = re.sub(r"https?://\S+", "", text)
-    text = re.sub(r"[*_#`~>|•]+", " ", text)
+    text = re.sub(r"[*_#`~>|•()\[\]]+", " ", text)
+    text = re.sub(r"\s*/\s*", " ", text)
     text = re.sub(r"^\s*(\d+[\.\)]|[-–])\s+", "", text, flags=re.MULTILINE)
     # Drop emoji/symbols and variation selectors; keep ZWJ/ZWNJ used by Indic scripts.
     text = "".join(

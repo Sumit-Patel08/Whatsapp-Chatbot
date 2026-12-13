@@ -17,6 +17,7 @@ from app.admin import router as admin_router
 from app.brain import Brain, GeminiClient
 from app.config import Settings, get_settings
 from app.handlers import Bot
+from app.knowledge import KnowledgeBase
 from app.speech import Speech
 from app.store import Store
 from app.whatsapp import WhatsAppClient, verify_signature
@@ -54,7 +55,15 @@ def create_app(
             app.state.store = Store(redis)
             wa = WhatsAppClient(http, settings.wa_access_token, settings.wa_phone_number_id, settings.graph_api_version)
             gemini = GeminiClient(settings.gemini_api_key)  # shared by answers and voice
-            brain = Brain(gemini, settings.gemini_model, settings.gemini_thinking_level)
+            knowledge = KnowledgeBase.load(settings.knowledge_index_path)
+            brain = Brain(
+                gemini,
+                settings.gemini_model,
+                settings.gemini_thinking_level,
+                knowledge=knowledge,
+                embed_model=settings.gemini_embed_model,
+                rag_top_k=settings.rag_top_k,
+            )
             speech = Speech(
                 gemini, settings.gemini_stt_model, settings.gemini_tts_model,
                 settings.gemini_tts_voice, settings.gemini_thinking_level,

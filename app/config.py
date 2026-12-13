@@ -38,13 +38,18 @@ class Settings(BaseSettings):
     wa_verify_token: str = ""
     graph_api_version: str = "v23.0"
 
-    # Google Gemini (answers + voice, one API key)
+    # Google Gemini (answers + voice + embeddings, one API key)
     gemini_api_key: str = ""
     gemini_model: str = "gemini-3.5-flash-lite"
     gemini_thinking_level: str = "low"
     gemini_stt_model: str = "gemini-3.5-flash-lite"  # voice note -> text
     gemini_tts_model: str = "gemini-3.1-flash-tts-preview"  # text -> voice
     gemini_tts_voice: str = "Sulafat"  # a warm female prebuilt voice
+    gemini_embed_model: str = "gemini-embedding-001"
+
+    # Knowledge base (RAG over Natural Farming PDF)
+    knowledge_index_path: str = "app/data/nf_knowledge_index.json"
+    rag_top_k: int = 4
 
     # Storage
     redis_url: str = "redis://localhost:6379/0"
