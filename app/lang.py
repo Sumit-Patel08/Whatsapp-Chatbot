@@ -23,8 +23,31 @@ LANGUAGE_BUTTONS = [
     (f"{LANGUAGE_BUTTON_PREFIX}{EN}", "English"),
 ]
 
-# Words that re-open the language menu at any time.
-LANGUAGE_COMMANDS = {"ભાષા", "भाषा", "bhasha", "bhaasha", "bhasa", "language", "lang", "menu", "મેનૂ", "मेनू"}
+# Words and phrases that re-open the language menu at any time.
+LANGUAGE_COMMANDS = {
+    "ભાષા", "भाषा", "bhasha", "bhaasha", "bhasa",
+    "language", "lang", "menu", "મેનૂ", "मेनू", "reset",
+}
+LANGUAGE_PHRASES = {
+    "change language", "language change", "change the language",
+    "bhasha badlo", "bhasha change", "language menu",
+    "ભાષા બદલો", "भाषा बदलो",
+}
+
+_LANG_SWITCH_ALIASES: dict[str, set[str]] = {
+    GU: {"gujarati", "gujrati", "guj", "ગુજરાતી", "ગુજરાતીમાં", "ગુજરાતીમા", "गुजराती"},
+    HI: {"hindi", "हिंदी", "हिन्दी", "હિન્દી"},
+    EN: {"english", "inglish", "eng", "અંગ્રેજી", "અંગ્રેજીમાં", "अंग्रेजी"},
+}
+_SWITCH_FILLERS = {
+    "in", "to", "set", "switch", "change", "reply", "answer", "respond", "speak",
+    "talk", "voice", "audio", "please", "pls", "plz", "only", "language", "lang",
+    "bhasha", "bhaasha", "bhasa", "ma", "me", "mein", "main", "aap", "aapo", "apo",
+    "bolo", "bol", "batao", "bataiye", "karo", "kar", "do", "dijiye", "javab",
+    "jawab", "javb", "mane", "the",
+    "માં", "મા", "આપો", "આપ", "બોલો", "જવાબ", "ભાષા", "બદલો", "કરો", "મને",
+    "में", "मे", "बोलो", "बताओ", "बताइए", "दो", "दीजिए", "जवाब", "भाषा", "बदलो", "करो",
+}
 
 
 def detect_script(text: str) -> str | None:
@@ -58,7 +81,26 @@ def normalize_language(code: str | None) -> str | None:
 
 def is_language_command(text: str) -> bool:
     cleaned = re.sub(r"[\s\.\!\?।,]+", "", text).lower()
-    return cleaned in LANGUAGE_COMMANDS
+    if cleaned in LANGUAGE_COMMANDS:
+        return True
+    phrase = re.sub(r"[\.\!\?।,]+", " ", text).strip().lower()
+    phrase = re.sub(r"\s+", " ", phrase)
+    return phrase in LANGUAGE_PHRASES
+
+
+def detect_language_switch(text: str) -> str | None:
+    """Detect short explicit requests like 'Gujarati ma aap', 'hindi mein bolo', or 'English'."""
+    tokens = re.findall(r"[\w\u0900-\u097f\u0a80-\u0aff]+", text.lower())
+    if not tokens or len(tokens) > 7:
+        return None
+    matched_langs: set[str] = set()
+    for tok in tokens:
+        lang_hit = next((code for code, words in _LANG_SWITCH_ALIASES.items() if tok in words), None)
+        if lang_hit is not None:
+            matched_langs.add(lang_hit)
+        elif tok not in _SWITCH_FILLERS:
+            return None
+    return next(iter(matched_langs)) if len(matched_langs) == 1 else None
 
 
 def language_from_button(button_id: str) -> str | None:
@@ -152,6 +194,20 @@ MESSAGES: dict[str, dict[str, str]] = {
         GU: "માફ કરજો, તમારો અવાજ બરાબર સંભળાયો નહીં. ફોન મોં પાસે રાખીને ફરી બોલજો. 🙏",
         HI: "माफ़ कीजिए, आपकी आवाज़ ठीक से सुनाई नहीं दी। फ़ोन मुँह के पास रखकर फिर से बोलिए। 🙏",
         EN: "Sorry, I could not hear you clearly. Please hold the phone close and speak again. 🙏",
+    },
+    "language_switched": {
+        GU: (
+            "ખેડૂત મિત્ર, ભાષા ગુજરાતી સેટ થઈ ગઈ છે! 🙏\n"
+            "હવે હું ગુજરાતીમાં જ જવાબ આપીશ. તમે તમારો પ્રશ્ન કે પાકનો ફોટો મોકલી શકો છો."
+        ),
+        HI: (
+            "किसान मित्र, भाषा हिंदी सेट हो गई है! 🙏\n"
+            "अब मैं हिंदी में ही जवाब दूँगी। आप अपना सवाल या फसल की फ़ोटो भेज सकते हैं।"
+        ),
+        EN: (
+            "Farmer friend, your language is now set to English! 🙏\n"
+            "I will reply in English from now on. You can send your question or crop photo."
+        ),
     },
 }
 

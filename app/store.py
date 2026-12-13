@@ -113,6 +113,10 @@ class Store:
     async def clear_pending_image(self, phone: str) -> None:
         await self.redis.delete(f"ks:pending_img:{phone}")
 
+    async def reset_user(self, phone: str) -> None:
+        """Clear saved language, conversation history, and pending photo for `phone`."""
+        await self.redis.delete(f"ks:lang:{phone}", f"ks:hist:{phone}", f"ks:pending_img:{phone}")
+
     # ── Conversation memory ────────────────────────────────────────────────
 
     async def get_history(self, phone: str) -> list[dict[str, str]]:

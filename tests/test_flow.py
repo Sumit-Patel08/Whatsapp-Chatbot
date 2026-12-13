@@ -161,13 +161,60 @@ async def test_first_time_latin_text_gets_language_buttons(h):
     assert await h.store.count_message(FARMER) == 2
 
 
-@pytest.mark.parametrize("command", ["ભાષા", "भाषा", "bhasha", "Language", " language. "])
+@pytest.mark.parametrize("command", [
+    "ભાષા", "भाषा", "bhasha", "Language", " language. ", "change language", "bhasha badlo",
+])
 async def test_language_command_shows_buttons_again(h, command):
     await h.store.set_language(FARMER, "gu-IN")
     await h.run(text_msg(command))
     replies = h.replies()
     assert len(replies) == 1 and replies[0]["type"] == "interactive"
     assert h.gemini.calls == []
+
+
+async def test_gujarati_ma_aap_after_english_photo_switches_and_replies_voice(h, monkeypatch):
+    await h.store.set_language(FARMER, "en-IN")
+    tts_calls: list[tuple[str, str]] = []
+    _mock_tts(monkeypatch, h.bot, tts_calls)
+    h.media["MEDIA_IMG"] = (JPEG, "image/jpeg")
+
+    h.gemini.reply = "Your wheat crop looks healthy."
+    await h.run(image_msg("MEDIA_IMG"))
+    assert tts_calls[-1] == ("Your wheat crop looks healthy.", "en-IN")
+
+    h.gemini.reply = "ખેડૂત મિત્ર, તમારો ઘઉંનો પાક તંદુરસ્ત દેખાય છે."
+    await h.run(text_msg("Gujarati ma aap"))
+    assert await h.store.get_language(FARMER) == "gu-IN"
+    assert "reply in Gujarati" in h.gemini.calls[-1]["config"].system_instruction
+    assert "VOICE REPLY" in h.gemini.calls[-1]["config"].system_instruction
+    assert tts_calls[-1] == (h.gemini.reply, "gu-IN")
+    assert h.replies()[-1]["type"] == "audio"
+
+
+async def test_explicit_language_switch_without_photo_and_no_false_positive(h):
+    await h.store.set_language(FARMER, "en-IN")
+    await h.run(text_msg("Hindi mein bolo please"))
+    assert await h.store.get_language(FARMER) == "hi-IN"
+    assert h.reply_texts()[-1] == L.message("language_switched", "hi-IN")
+    assert h.gemini.calls == []
+
+    # Farming question containing "gujarati" must still go to Gemini, not language switch
+    await h.run(text_msg("gujarati farmers mate jeevamrit"))
+    assert len(h.gemini.calls) == 1
+
+
+async def test_admin_reset_clears_language_so_photo_asks_menu_again(h):
+    await h.store.set_language(FARMER, "en-IN")
+    assert (await h.client.post("/admin/reset", params={"phone": FARMER})).status_code == 401
+
+    resp = await h.client.post(
+        "/admin/reset", params={"phone": FARMER}, headers={"X-Admin-Key": ADMIN_KEY}
+    )
+    assert resp.status_code == 200
+    assert await h.store.get_language(FARMER) is None
+
+    await h.run(image_msg("MEDIA_IMG"))
+    assert h.replies()[0]["type"] == "interactive"
 
 
 async def test_duplicate_message_processed_once(h):

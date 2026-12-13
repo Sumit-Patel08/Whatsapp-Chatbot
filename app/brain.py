@@ -29,6 +29,8 @@ HOW TO ANSWER
   ONE short question instead of guessing. You may give a quick general tip along with it.
 - Farmers often mix English words into Gujarati or Hindi, or type Hindi/Gujarati in English
   letters. Understand them, but reply as instructed in the language rule below.
+- Never claim you are forced by rules to stay in one language; if the farmer asks to switch
+  languages, warmly tell them to type "ભાષા", "भाषा", or "language".
 - Keep all replies gender-neutral so they are welcoming and natural for any farmer regardless of gender.
 
 NATURAL FARMING ONLY (PESTS, DISEASES, SOIL & NUTRIENTS)
@@ -257,4 +259,38 @@ class Brain:
         text = (response.text or "").strip()
         if not text:
             raise BrainError("Gemini returned an empty answer (possibly blocked)")
+        return text
+
+    async def translate_for_voice(self, previous_answer: str, target_lang: str) -> str:
+        """Re-express an existing answer in `target_lang` for voice delivery."""
+        contents = [
+            types.Content(
+                role="user",
+                parts=[
+                    types.Part.from_text(
+                        text=(
+                            "Translate and adapt the following farming answer accurately for a spoken "
+                            "voice note in the requested target language. Keep all facts and Natural "
+                            "Farming advice identical:\n\n"
+                            f"{previous_answer}"
+                        )
+                    )
+                ],
+            )
+        ]
+
+        async def do_call(*a: Any, **kw: Any) -> Any:
+            return await self._client.aio.models.generate_content(*a, **kw)
+
+        response = await with_retry(
+            do_call,
+            retries=max(2, getattr(self._client, "num_clients", 1) - 1),
+            model=self.model,
+            contents=contents,
+            config=self._config(target_lang, voice=True),
+            what="gemini translate",
+        )
+        text = (response.text or "").strip()
+        if not text:
+            raise BrainError("Gemini returned an empty translation")
         return text

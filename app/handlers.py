@@ -130,7 +130,14 @@ class Bot:
         elif ex.type == "text":
             text = msg["text"]["body"]
             ex.question = text
-            if L.is_language_command(text) or (saved_lang is None and L.detect_script(text) is None):
+            if L.is_language_command(text):
+                await self._ask_language(ex)
+                return
+            switch_lang = L.detect_language_switch(text)
+            if switch_lang is not None:
+                await self._on_language_switch(ex, switch_lang)
+                return
+            if saved_lang is None and L.detect_script(text) is None:
                 await self._ask_language(ex)
                 return
         elif ex.type == "image" and saved_lang is None:
@@ -159,6 +166,18 @@ class Bot:
         await self.wa.send_buttons(ex.phone, body, L.LANGUAGE_BUTTONS)
         ex.status, ex.answer = "language_menu", "[language buttons]"
 
+    async def _complete_pending_image(self, ex: Exchange) -> bool:
+        pending = await self.store.pop_pending_image(ex.phone)
+        if pending is None:
+            return False
+        ex.type = "image"
+        caption = pending.get("caption", "")
+        ex.question = f"[photo] {caption}".strip()
+        if not await self._within_daily_limit(ex):
+            return True
+        await self._process_image(pending["media_id"], caption, ex)
+        return True
+
     async def _on_language_button(self, msg: dict[str, Any], ex: Exchange) -> bool:
         reply = msg.get("interactive", {}).get("button_reply") or {}
         chosen = L.language_from_button(reply.get("id", ""))
@@ -167,20 +186,33 @@ class Bot:
         await self.store.set_language(ex.phone, chosen)
         ex.lang = chosen
 
-        pending = await self.store.pop_pending_image(ex.phone)
-        if pending is not None:
-            ex.type = "image"
-            caption = pending.get("caption", "")
-            ex.question = f"[photo] {caption}".strip()
-            if not await self._within_daily_limit(ex):
-                return True
-            await self._process_image(pending["media_id"], caption, ex)
+        if await self._complete_pending_image(ex):
             return True
 
         ex.question, ex.status = reply.get("title", chosen), "language_set"
         ex.answer = L.message("welcome", chosen)
         await self.wa.send_text(ex.phone, ex.answer)
         return True
+
+    async def _on_language_switch(self, ex: Exchange, target_lang: str) -> None:
+        await self.store.set_language(ex.phone, target_lang)
+        ex.lang = target_lang
+
+        if await self._complete_pending_image(ex):
+            return
+
+        history = await self.store.get_history(ex.phone)
+        if history and history[-1].get("q", "").startswith("[photo]"):
+            if not await self._within_daily_limit(ex):
+                return
+            ex.answer = await self.brain.translate_for_voice(history[-1]["a"], target_lang)
+            await self.store.add_history(ex.phone, ex.question, ex.answer)
+            await self._send_voice_reply(ex, allow_also_text=False)
+            return
+
+        ex.status = "language_set"
+        ex.answer = L.message("language_switched", target_lang)
+        await self.wa.send_text(ex.phone, ex.answer)
 
     async def _within_daily_limit(self, ex: Exchange) -> bool:
         count = await self.store.count_message(ex.phone)

@@ -29,3 +29,15 @@ async def recent_chats(
     phone = (phone or "").strip().lstrip("+") or None
     items = await request.app.state.store.recent_logs(phone=phone, limit=limit)
     return {"count": len(items), "items": items}
+
+
+@router.post("/reset", dependencies=[Depends(require_admin)])
+async def reset_user(
+    request: Request,
+    phone: str = Query(..., description="WhatsApp number to reset, e.g. 919800000001"),
+) -> dict:
+    cleaned = phone.strip().lstrip("+")
+    if not cleaned:
+        raise HTTPException(status_code=400, detail="phone is required")
+    await request.app.state.store.reset_user(cleaned)
+    return {"ok": True, "phone": cleaned}
